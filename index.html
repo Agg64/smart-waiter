@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <title>Smart Waiter</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101318;--panel:#191f29;--line:#2a3442;--muted:#9ba8b8;--accent:#7cdbb0;--danger:#ff8c8c}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#263449 0,transparent 38%),var(--bg);color:#f4f7fb;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+    .wrap{width:min(720px,100%);margin:auto;padding:28px 18px 60px}.brand{display:flex;align-items:center;gap:12px;margin:12px 0 28px}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#7cdbb0,#4f9cde);display:grid;place-items:center;color:#102019;font-size:22px;font-weight:900}.brand small{display:block;color:var(--muted);margin-top:2px}
+    h1{font-size:clamp(28px,7vw,42px);line-height:1.1;margin:0 0 10px}h2{margin:0 0 8px;font-size:23px}.sub{color:var(--muted);line-height:1.55;margin:0 0 22px}
+    .card{background:rgba(25,31,41,.94);border:1px solid var(--line);border-radius:22px;padding:22px;margin:16px 0;box-shadow:0 18px 55px #0003}
+    .tabs{display:flex;gap:8px;margin:18px 0}.tab,button{border:0;border-radius:13px;padding:13px 16px;font-weight:700;font-size:15px;cursor:pointer}.tab{background:#202938;color:#dce5ef;flex:1}.tab.active,button.primary{background:var(--accent);color:#102019}.tab:focus,button:focus,input:focus{outline:2px solid #9be8c6;outline-offset:2px}
+    label{display:block;color:#c8d2df;font-size:13px;font-weight:700;margin:15px 0 7px}input{width:100%;background:#0e131a;border:1px solid #354254;border-radius:12px;padding:14px;color:white;font-size:16px}
+    button{background:#293647;color:#f4f7fb;width:100%;margin-top:12px}button.secondary{background:#293647}button:disabled{opacity:.55;cursor:wait}
+    .call{min-height:150px;font-size:26px;border-radius:20px;letter-spacing:.3px;margin-top:20px}.call span{display:block;font-size:14px;font-weight:500;opacity:.8;margin-top:8px}
+    .status{padding:12px 14px;border-radius:12px;background:#101820;color:#b8c7d8;margin-top:14px;line-height:1.45;white-space:pre-wrap}.status.ok{border:1px solid #34765d;color:#a9f0ce}.status.err{border:1px solid #8a4545;color:#ffc0c0}
+    .request{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;background:#101820;border:1px solid var(--line);border-radius:14px;margin-top:10px}.request strong{font-size:19px}.request small{display:block;color:var(--muted);margin-top:4px}.request button{width:auto;margin:0;padding:10px 12px;font-size:13px}
+    .hidden{display:none!important}.tiny{font-size:12px;color:var(--muted);line-height:1.5}.pill{display:inline-block;padding:5px 9px;border-radius:999px;background:#263a34;color:#a9f0ce;font-size:12px;font-weight:700}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="brand"><div class="logo">S</div><div><b>SMART WAITER</b><small>Simple restaurant service calling</small></div></header>
+    <h1>Service, made simpler.</h1>
+    <p class="sub">A simple table-calling prototype. Choose the customer view or the waiter device view.</p>
+    <div class="tabs">
+      <button class="tab active" id="customerTab" type="button">Customer</button>
+      <button class="tab" id="waiterTab" type="button">Waiter device</button>
+    </div>
+
+    <section id="customerPanel" class="card">
+      <span class="pill">CUSTOMER</span>
+      <h2 style="margin-top:14px">Need assistance?</h2>
+      <p class="sub">Enter the table number, then send a call to the waiter.</p>
+      <label for="tableNumber">Table number</label>
+      <input id="tableNumber" inputmode="numeric" maxlength="4" value="05" placeholder="e.g. 05">
+      <button class="primary call" id="callButton" type="button">🔔 &nbsp; CALL WAITER<span>Send a service request</span></button>
+      <div id="customerStatus" class="status" aria-live="polite">Connect the Firebase project to enable requests.</div>
+    </section>
+
+    <section id="waiterPanel" class="card hidden">
+      <span class="pill">WAITER DEVICE</span>
+      <h2 style="margin-top:14px">Incoming calls</h2>
+      <p class="sub">Sign in with the waiter account. Keep this screen open for live updates during this first test.</p>
+      <div id="loginArea">
+        <label for="waiterEmail">Waiter email</label><input id="waiterEmail" type="email" autocomplete="username" placeholder="waiter@example.com">
+        <label for="waiterPassword">Password</label><input id="waiterPassword" type="password" autocomplete="current-password" placeholder="Password">
+        <button class="primary" id="loginButton" type="button">Sign in</button>
+      </div>
+      <div id="waiterArea" class="hidden">
+        <div class="status ok" id="waiterStatus">Connected. Waiting for calls…</div>
+        <div id="requests"></div>
+        <button class="secondary" id="logoutButton" type="button">Sign out</button>
+      </div>
+    </section>
+    <p class="tiny">Prototype note: background push notifications are a later setup step. In this first version, the waiter screen must remain open to receive live calls. Do not publish until Firebase configuration and security rules are completed.</p>
+  </main>
+
+  <!-- Firebase web SDK (compat build for a simple single-file prototype) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script>
+    // Replace these placeholder values with the Web App config from Firebase.
+    // Firebase web API keys identify the project; never put service-account private keys here.
+    const firebaseConfig = {
+      apiKey: "PASTE_API_KEY_HERE",
+      authDomain: "PASTE_AUTH_DOMAIN_HERE",
+      projectId: "PASTE_PROJECT_ID_HERE",
+      storageBucket: "PASTE_STORAGE_BUCKET_HERE",
+      messagingSenderId: "PASTE_MESSAGING_SENDER_ID_HERE",
+      appId: "PASTE_APP_ID_HERE"
+    };
+
+    const RESTAURANT_ID = "demo-cafe";
+    const $ = id => document.getElementById(id);
+    const customerTab = $("customerTab"), waiterTab = $("waiterTab");
+    function showMode(mode){
+      const customer = mode === "customer";
+      $("customerPanel").classList.toggle("hidden", !customer);
+      $("waiterPanel").classList.toggle("hidden", customer);
+      customerTab.classList.toggle("active", customer);
+      waiterTab.classList.toggle("active", !customer);
+    }
+    customerTab.addEventListener("click",()=>showMode("customer"));
+    waiterTab.addEventListener("click",()=>showMode("waiter"));
+
+    let auth=null, db=null, unsubscribe=null, firebaseReady=false;
+    function setStatus(id,message,type=""){
+      const el=$(id); el.textContent=message; el.className="status"+(type?" "+type:"");
+    }
+    function configIsReady(){
+      return firebaseConfig.apiKey !== "PASTE_API_KEY_HERE" &&
+             firebaseConfig.authDomain !== "PASTE_AUTH_DOMAIN_HERE" &&
+             firebaseConfig.projectId !== "PASTE_PROJECT_ID_HERE" &&
+             firebaseConfig.appId !== "PASTE_APP_ID_HERE";
+    }
+    try{
+      if(configIsReady()){
+        firebase.initializeApp(firebaseConfig);
+        auth=firebase.auth(); db=firebase.firestore(); firebaseReady=true;
+        setStatus("customerStatus","Firebase connected. Ready to send a test request.","ok");
+      } else {
+        setStatus("customerStatus","Firebase setup is not finished yet. Add the Web App config before testing.");
+      }
+    }catch(e){
+      setStatus("customerStatus","Firebase setup error: "+e.message,"err");
+    }
+
+    $("callButton").addEventListener("click",async()=>{
+      if(!firebaseReady){setStatus("customerStatus","Firebase config is missing. Finish the setup before sending requests.","err");return;}
+      const table=$("tableNumber").value.trim();
+      if(!/^[0-9]{1,4}$/.test(table)){setStatus("customerStatus","Enter a valid table number (1–4 digits).","err");return;}
+      const btn=$("callButton");btn.disabled=true;
+      try{
+        if(!auth.currentUser) await auth.signInAnonymously();
+        await db.collection("Calls").add({
+          tableNumber:table.padStart(2,"0"),
+          status:"pending",
+          restaurantId:RESTAURANT_ID,
+          createdAt:firebase.firestore.FieldValue.serverTimestamp()
+        });
+        setStatus("customerStatus","Request sent for Table "+table.padStart(2,"0")+". The waiter can now see it if the waiter screen is connected.","ok");
+      }catch(e){
+        setStatus("customerStatus","Could not send request: "+e.message,"err");
+      }finally{btn.disabled=false;}
+    });
+
+    $("loginButton").addEventListener("click",async()=>{
+      if(!firebaseReady){setStatus("waiterStatus","Firebase config is missing.","err");return;}
+      const email=$("waiterEmail").value.trim(), password=$("waiterPassword").value;
+      if(!email||!password){setStatus("waiterStatus","Enter the waiter email and password.","err");return;}
+      $("loginButton").disabled=true;
+      try{
+        await auth.signInWithEmailAndPassword(email,password);
+        $("loginArea").classList.add("hidden");$("waiterArea").classList.remove("hidden");
+        listenForCalls();
+      }catch(e){setStatus("waiterStatus","Sign-in failed: "+e.message,"err");}
+      finally{$("loginButton").disabled=false;}
+    });
+
+    function listenForCalls(){
+      if(unsubscribe) unsubscribe();
+      unsubscribe=db.collection("Calls").where("restaurantId","==",RESTAURANT_ID).onSnapshot(snapshot=>{
+        const pending=snapshot.docs.filter(doc=>doc.data().status==="pending");
+        $("requests").innerHTML="";
+        if(!pending.length){$("requests").innerHTML='<p class="tiny">No pending calls right now.</p>';return;}
+        pending.sort((a,b)=>(b.data().createdAt?.seconds||0)-(a.data().createdAt?.seconds||0));
+        pending.forEach(doc=>{
+          const data=doc.data(), row=document.createElement("div");row.className="request";
+          const info=document.createElement("div");
+          const strong=document.createElement("strong");strong.textContent="TABLE "+data.tableNumber;
+          const small=document.createElement("small");small.textContent="Customer needs assistance";
+          info.append(strong,small);
+          const done=document.createElement("button");done.className="primary";done.textContent="Done";
+          done.addEventListener("click",async()=>{
+            done.disabled=true;
+            try{await doc.ref.update({status:"completed"});}
+            catch(e){setStatus("waiterStatus","Could not update request: "+e.message,"err");done.disabled=false;}
+          });
+          row.append(info,done);$("requests").append(row);
+        });
+      },error=>setStatus("waiterStatus","Live updates error: "+error.message,"err"));
+    }
+
+    $("logoutButton").addEventListener("click",async()=>{
+      if(unsubscribe){unsubscribe();unsubscribe=null;}
+      await auth.signOut();
+      $("waiterArea").classList.add("hidden");$("loginArea").classList.remove("hidden");
+      $("requests").innerHTML="";
+    });
+  </script>
+</body>
+</html>
