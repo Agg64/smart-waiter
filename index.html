@@ -76,6 +76,17 @@
 
     const RESTAURANT_ID = "c-square";
     const $ = id => document.getElementById(id);
+    const urlParams = new URLSearchParams(window.location.search);
+const customerRestaurantId = urlParams.get("restaurant") === "c-square"
+  ? "c-square"
+  : RESTAURANT_ID;
+
+const tableFromUrl = urlParams.get("table");
+
+if (tableFromUrl && /^[0-9]{1,4}$/.test(tableFromUrl)) {
+  $("tableNumber").value = tableFromUrl.padStart(2, "0");
+  $("tableNumber").readOnly = true;
+}
     const customerTab = $("customerTab"), waiterTab = $("waiterTab");
     function showMode(mode){
       const customer = mode === "customer";
@@ -119,7 +130,7 @@
         await db.collection("Calls").add({
           tableNumber:table.padStart(2,"0"),
           status:"pending",
-          restaurantId:RESTAURANT_ID,
+          restaurantId:customerRestaurantId,
           createdAt:firebase.firestore.FieldValue.serverTimestamp()
         });
         setStatus("customerStatus","Request sent for Table "+table.padStart(2,"0")+". The waiter can now see it if the waiter screen is connected.","ok");
