@@ -129,21 +129,34 @@
     });
 
     $("loginButton").addEventListener("click",async()=>{
-      if(!firebaseReady){setStatus("waiterStatus","Firebase config is missing.","err");return;}
-      const email=$("waiterEmail").value.trim(), password=$("waiterPassword").value;
-      if(!email||!password){setStatus("waiterStatus","Enter the waiter email and password.","err");return;}
-      $("loginButton").disabled=true;
-      try{
-        await auth.signInWithEmailAndPassword(email,password);
-        $("loginArea").classList.add("hidden");$("waiterArea").classList.remove("hidden");
-        listenForCalls();
-      }catch(e){setStatus("waiterStatus","Sign-in failed: "+e.message,"err");}
-      finally{$("loginButton").disabled=false;}
-    });
+  if(!firebaseReady){setStatus("waiterStatus","Firebase config is missing.","err");return;}
+  const email=$("waiterEmail").value.trim();
+  const password=$("waiterPassword").value;
+  if(!email||!password){setStatus("waiterStatus","Enter email and password.","err");return;}
+  $("loginButton").disabled=true;
+  try{
+    await auth.signInWithEmailAndPassword(email,password);
+    const waiterDoc = await db.collection("Waiters").doc(auth.currentUser.uid).get();
 
-    function listenForCalls(){
+    if(!waiterDoc.exists || !waiterDoc.data().restaurantId){
+      await auth.signOut();
+      throw new Error("Waiter account is not linked to a restaurant.");
+    }
+
+    const restaurantId = waiterDoc.data().restaurantId;
+    $("loginArea").classList.add("hidden");
+    $("waiterArea").classList.remove("hidden");
+    listenForCalls(restaurantId);
+  }catch(e){
+    setStatus("waiterStatus","Sign-in failed: "+e.message,"err");
+  }finally{
+    $("loginButton").disabled=false;
+  }
+});
+
+    function listenForCalls(restaurantId){
       if(unsubscribe) unsubscribe();
-      unsubscribe=db.collection("Calls").where("restaurantId","==",RESTAURANT_ID).onSnapshot(snapshot=>{
+      unsubscribe=db.collection("Calls").where("restaurantId","==",restaurantId).onSnapshot(snapshot=>{
         const pending=snapshot.docs.filter(doc=>doc.data().status==="pending");
         $("requests").innerHTML="";
         if(!pending.length){$("requests").innerHTML='<p class="tiny">No pending calls right now.</p>';return;}
